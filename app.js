@@ -5,6 +5,9 @@ import meRoutes from "./routes/me.js";
 import usersRoutes from "./routes/users.js";
 import uploadPhotoRoutes from "./routes/uploadPhoto.js";
 import categoriesRoutes from "./routes/categories.js";
+import { verifyToken } from "./middleware/verifyToken.js"; // CHANGE IF NEEDED
+import { verifyAdmin } from "./middleware/verifyRole.js";
+import adminCategoriesRoutes from "./routes/adminCategories.js";
 
 
 const app = express();
@@ -24,6 +27,9 @@ app.use("/api/me", meRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/upload-photo", uploadPhotoRoutes);
 app.use("/api/categories", categoriesRoutes);
+// Everything under /api/admin needs a valid token AND the admin role
+app.use("/api/admin", verifyToken, verifyAdmin);
+app.use("/api/admin/categories", adminCategoriesRoutes);
 
 // Any route that does not exist
 app.use((req, res) => {
