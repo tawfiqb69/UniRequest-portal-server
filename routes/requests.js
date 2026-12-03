@@ -9,6 +9,7 @@ import { ensureRequestIndexes } from "../utils/indexes.js";
 import { generateRequestNo } from "../utils/requestNo.js";
 import { validateAttachments, validateRequestFields } from "../utils/requestValidators.js";
 import { buildRequestQuery } from "../utils/buildRequestQuery.js";
+import { ROLES } from "../utils/constants.js";
 
 const router = Router();
 
@@ -193,6 +194,69 @@ router.get("/my/stats", verifyToken, verifyStudent, async (req, res, next) => {
     };
 
     return res.json({ success: true, message: "Stats loaded", data: stats });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/requests/my/:id  (student: own request details)
+router.get("/my/:id", verifyToken, verifyStudent, async (req, res, next) => {
+  try {
+    // A bad id can never match a request, so answer 404 before asking the database
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    const db = await getDb();
+    const request = await db.collection("requests").findOne({ _id: new ObjectId(req.params.id) });
+
+    if (!request) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    // Ownership check: the email comes from the token, never from the URL
+    if (request.studentEmail !== req.user.email) {
+      return res.status(403).json({ success: false, message: "You can only view your own requests" });
+    }
+
+    return res.json({ success: true, message: "Request loaded", data: request });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/requests/:id/history  (student owner, any reviewer, or admin)
+router.get("/:id/history", verifyToken, async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    const db = await getDb();
+    const request = await db.collection("requests").findOne(
+      { _id: new ObjectId(req.params.id) },
+      { projection: { studentEmail: 1 } }
+    );
+
+    if (!request) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    // Reviewers and admins may read any history. A student only their own.
+    const isStaff = req.user.role === ROLES.REVIEWER || req.user.role === ROLES.ADMIN;
+    const isOwner = request.studentEmail === req.user.email;
+    if (!isStaff && !isOwner) {
+      return res.status(403).json({ success: false, message: "You cannot view this history" });
+    }
+
+    // Oldest first, so the newest entry is last (as the assignment asks)
+    const history = await db
+      .collection("requestHistory")
+      .find({ requestId: String(request._id) })
+      .sort({ changedAt: 1, _id: 1 })
+      .toArray();
+
+    return res.json({ success: true, message: "History loaded", data: history });
   } catch (error) {
     next(error);
   }
