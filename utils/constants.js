@@ -18,3 +18,20 @@ export const MAX_CATEGORY_LIMIT = 50;
 export const MAX_FILES_PER_REQUEST = 3;
 export const ALLOWED_FILE_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 export const CLOUDINARY_FOLDER = "unirequest/requests";
+
+// Request statuses (use these names everywhere, never type them by hand)
+export const REQUEST_STATUS = {
+  SUBMITTED: "submitted",
+  UNDER_REVIEW: "under-review",
+  APPROVED: "approved",
+  REJECTED: "rejected",
+};
+
+// A request is "active" while it is waiting or being reviewed
+export const ACTIVE_REQUEST_STATUSES = [REQUEST_STATUS.SUBMITTED, REQUEST_STATUS.UNDER_REVIEW];
+
+// Request form limits
+export const TITLE_MIN = 5;
+export const TITLE_MAX = 150;
+export const DESCRIPTION_MIN = 20;
+export const DESCRIPTION_MAX = 2000;
