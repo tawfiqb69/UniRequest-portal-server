@@ -8,6 +8,7 @@ import { addHistory } from "../utils/history.js";
 import { ensureRequestIndexes } from "../utils/indexes.js";
 import { generateRequestNo } from "../utils/requestNo.js";
 import { validateAttachments, validateRequestFields } from "../utils/requestValidators.js";
+import { buildRequestQuery } from "../utils/buildRequestQuery.js";
 
 const router = Router();
 
@@ -122,4 +123,78 @@ router.post("/", verifyToken, verifyStudent, async (req, res, next) => {
   }
 });
 
+
+// GET /api/requests/my  (student: own requests only)
+router.get("/my", verifyToken, verifyStudent, async (req, res, next) => {
+  try {
+    const db = await getDb();
+
+    const query = buildRequestQuery(req.query);
+    if (query.error) return res.status(400).json({ success: false, message: query.error });
+
+    // The owner rule is added LAST, from the token. No filter can replace it.
+    const filter = { ...query.filter, studentEmail: req.user.email };
+
+    const items = await db
+      .collection("requests")
+      .aggregate([
+        { $match: filter },
+        // Helper field so requests without a needed-by date sort to the end
+        {
+          $addFields: {
+            hasNoNeededBy: { $cond: [{ $eq: [{ $ifNull: ["$neededBy", null] }, null] }, 1, 0] },
+          },
+        },
+        { $sort: query.sort },
+        { $limit: 200 }, // safety cap until pagination (optional feature, F.3)
+        // The list does not need the description or the document links
+        {
+          $project: {
+            requestNo: 1,
+            categoryId: 1,
+            categoryName: 1,
+            title: 1,
+            status: 1,
+            reviewerName: 1,
+            neededBy: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      ])
+      .toArray();
+
+    return res.json({ success: true, message: "Requests loaded", data: items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/requests/my/stats  (student: numbers for the overview cards)
+router.get("/my/stats", verifyToken, verifyStudent, async (req, res, next) => {
+  try {
+    const db = await getDb();
+
+    const rows = await db
+      .collection("requests")
+      .aggregate([
+        { $match: { studentEmail: req.user.email } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ])
+      .toArray();
+
+    const countOf = (status) => rows.find((row) => row._id === status)?.count || 0;
+
+    const stats = {
+      total: rows.reduce((sum, row) => sum + row.count, 0),
+      pending: countOf(REQUEST_STATUS.SUBMITTED) + countOf(REQUEST_STATUS.UNDER_REVIEW),
+      approved: countOf(REQUEST_STATUS.APPROVED),
+      rejected: countOf(REQUEST_STATUS.REJECTED),
+    };
+
+    return res.json({ success: true, message: "Stats loaded", data: stats });
+  } catch (error) {
+    next(error);
+  }
+});
 export default router;
