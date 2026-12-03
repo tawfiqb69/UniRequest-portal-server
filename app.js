@@ -9,7 +9,7 @@ import { verifyToken } from "./middleware/verifyToken.js";
 import { verifyAdmin } from "./middleware/verifyRole.js";
 import adminCategoriesRoutes from "./routes/adminCategories.js";
 import uploadsRoutes from "./routes/uploads.js";
-
+import requestsRoutes from "./routes/requests.js";
 
 const app = express();
 
@@ -32,6 +32,7 @@ app.use("/api/categories", categoriesRoutes);
 app.use("/api/admin", verifyToken, verifyAdmin);
 app.use("/api/admin/categories", adminCategoriesRoutes);
 app.use("/api/uploads", uploadsRoutes);
+app.use("/api/requests", requestsRoutes);
 
 // Any route that does not exist
 app.use((req, res) => {
