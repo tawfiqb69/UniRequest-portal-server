@@ -10,6 +10,8 @@ import { verifyAdmin } from "./middleware/verifyRole.js";
 import adminCategoriesRoutes from "./routes/adminCategories.js";
 import uploadsRoutes from "./routes/uploads.js";
 import requestsRoutes from "./routes/requests.js";
+import reviewerRoutes from "./routes/reviewer.js";
+import { verifyReviewer } from "./middleware/verifyRole.js";
 
 const app = express();
 
@@ -33,6 +35,8 @@ app.use("/api/admin", verifyToken, verifyAdmin);
 app.use("/api/admin/categories", adminCategoriesRoutes);
 app.use("/api/uploads", uploadsRoutes);
 app.use("/api/requests", requestsRoutes);
+// Reviewer routes: token first, then the reviewer role check.
+app.use("/api/reviewer", verifyToken, verifyReviewer, reviewerRoutes);
 
 // Any route that does not exist
 app.use((req, res) => {
