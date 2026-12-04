@@ -35,3 +35,6 @@ export const TITLE_MIN = 5;
 export const TITLE_MAX = 150;
 export const DESCRIPTION_MIN = 20;
 export const DESCRIPTION_MAX = 2000;
+
+// Minimum length of the reviewer remark for approve / reject (Challenge 3).
+export const REMARK_MIN_LENGTH = 10;
