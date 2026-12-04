@@ -6,12 +6,12 @@ import usersRoutes from "./routes/users.js";
 import uploadPhotoRoutes from "./routes/uploadPhoto.js";
 import categoriesRoutes from "./routes/categories.js";
 import { verifyToken } from "./middleware/verifyToken.js"; 
-import { verifyAdmin } from "./middleware/verifyRole.js";
+import { verifyAdmin, verifyReviewer } from "./middleware/verifyRole.js";
 import adminCategoriesRoutes from "./routes/adminCategories.js";
 import uploadsRoutes from "./routes/uploads.js";
 import requestsRoutes from "./routes/requests.js";
 import reviewerRoutes from "./routes/reviewer.js";
-import { verifyReviewer } from "./middleware/verifyRole.js";
+
 
 const app = express();
 

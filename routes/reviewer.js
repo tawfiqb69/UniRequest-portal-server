@@ -1,6 +1,10 @@
 import { Router } from "express";
+import { ObjectId } from "mongodb";
 import { getDb } from "../config/db.js";
 import { buildRequestQuery } from "../utils/buildRequestQuery.js";
+import { REQUEST_STATUS } from "../utils/constants.js";
+import { isValidStatusChange } from "../utils/statusRules.js";
+import { addHistory } from "../utils/history.js";
 
 const router = Router();
 
@@ -56,6 +60,77 @@ router.get("/requests", async (req, res, next) => {
       success: true,
       message: "Review queue loaded",
       data: items,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/reviewer/requests/:id/start
+// A reviewer starts the review: submitted -> under-review.
+// The reviewer who starts it becomes the owner of the review.
+router.patch("/requests/:id/start", async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    // 1) Invalid id -> 404 (check before ObjectId so it never throws)
+    if (!ObjectId.isValid(id)) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    const db = await getDb();
+    const requests = db.collection("requests");
+    const request = await requests.findOne({ _id: new ObjectId(id) });
+    if (!request) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    // 2) Is this status change allowed? (submitted -> under-review only)
+    if (!isValidStatusChange(request.status, REQUEST_STATUS.UNDER_REVIEW)) {
+      return res.status(409).json({
+        success: false,
+        message: "This request cannot be started. It is not waiting for review.",
+      });
+    }
+
+    // 3) ONE atomic update. The filter contains the current status,
+    //    so if another reviewer started it a moment ago, nothing matches.
+    const update = await requests.updateOne(
+      { _id: request._id, status: REQUEST_STATUS.SUBMITTED },
+      {
+        $set: {
+          status: REQUEST_STATUS.UNDER_REVIEW,
+          reviewerName: req.user.name,
+          reviewerEmail: req.user.email,
+          updatedAt: new Date(),
+        },
+      }
+    );
+    if (update.matchedCount === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Another reviewer has already started this request.",
+      });
+    }
+
+    // 4) Save the history record (insert-only). Reviewer data comes from the token.
+    await addHistory(db, {
+      request,
+      fromStatus: REQUEST_STATUS.SUBMITTED,
+      toStatus: REQUEST_STATUS.UNDER_REVIEW,
+      remark: "",
+      actor: req.user,
+    });
+
+    return res.json({
+      success: true,
+      message: "Review started",
+      data: {
+        _id: request._id,
+        requestNo: request.requestNo,
+        status: REQUEST_STATUS.UNDER_REVIEW,
+        reviewerName: req.user.name,
+      },
     });
   } catch (error) {
     next(error);
