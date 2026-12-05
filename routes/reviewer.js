@@ -263,4 +263,42 @@ router.patch("/requests/:id/decision", async (req, res, next) => {
   }
 });
 
+// GET /api/reviewer/history
+// Requests decided (approved or rejected) by the logged-in reviewer.
+// The owner comes from the token email, never from the URL or body.
+router.get("/history", async (req, res, next) => {
+  try {
+    const db = await getDb();
+
+    const items = await db
+      .collection("requests")
+      .find(
+        {
+          reviewerEmail: req.user.email,
+          status: { $in: [REQUEST_STATUS.APPROVED, REQUEST_STATUS.REJECTED] },
+        },
+        {
+          // The list does not need the description or the document links
+          projection: {
+            requestNo: 1,
+            studentName: 1,
+            studentId: 1,
+            categoryName: 1,
+            title: 1,
+            status: 1,
+            reviewerRemark: 1,
+            decidedAt: 1,
+          },
+        }
+      )
+      .sort({ decidedAt: -1, _id: -1 })
+      .limit(200) // safety cap
+      .toArray();
+
+    return res.json({ success: true, message: "Review history loaded", data: items });
+  } catch (error) {
+    next(error);
+  }
+});
+
 export default router;
