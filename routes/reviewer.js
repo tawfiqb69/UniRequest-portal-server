@@ -2,8 +2,8 @@ import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { getDb } from "../config/db.js";
 import { buildRequestQuery } from "../utils/buildRequestQuery.js";
-import { REQUEST_STATUS } from "../utils/constants.js";
-import { isValidStatusChange } from "../utils/statusRules.js";
+import { REQUEST_STATUS, REMARK_MIN_LENGTH } from "../utils/constants.js";
+import { isValidStatusChange, isValidDecision } from "../utils/statusRules.js";
 import { addHistory } from "../utils/history.js";
 
 const router = Router();
@@ -163,6 +163,100 @@ router.get("/requests/:id", async (req, res, next) => {
       success: true,
       message: "Request loaded",
       data: { ...request, startedByMe },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/reviewer/requests/:id/decision
+// Body: { decision: "approved" | "rejected", remark }
+// Only the reviewer who started the review can decide (Challenge 3).
+router.patch("/requests/:id/decision", async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { decision, remark } = req.body || {};
+
+    // 1) Body validation -> 400
+    if (!isValidDecision(decision)) {
+      return res.status(400).json({
+        success: false,
+        message: "Decision must be 'approved' or 'rejected'",
+      });
+    }
+    const cleanRemark = typeof remark === "string" ? remark.trim() : "";
+    if (cleanRemark.length < REMARK_MIN_LENGTH) {
+      return res.status(400).json({
+        success: false,
+        message: `Remark must be at least ${REMARK_MIN_LENGTH} characters`,
+      });
+    }
+
+    // 2) Invalid or missing id -> 404
+    if (!ObjectId.isValid(id)) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+    const db = await getDb();
+    const requests = db.collection("requests");
+    const request = await requests.findOne({ _id: new ObjectId(id) });
+    if (!request) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    // 3) Status change not allowed (submitted, approved, rejected) -> 409
+    if (!isValidStatusChange(request.status, decision)) {
+      return res.status(409).json({
+        success: false,
+        message: "This request cannot be decided. It is not under review.",
+      });
+    }
+
+    // 4) Wrong reviewer -> 403 (the email comes from the token, never the browser)
+    if (request.reviewerEmail !== req.user.email) {
+      return res.status(403).json({
+        success: false,
+        message: "Only the reviewer who started this review can decide it",
+      });
+    }
+
+    // 5) ONE atomic update. The filter has the current status AND the owner,
+    //    so a double click or a changed request matches nothing the second time.
+    const decidedAt = new Date();
+    const update = await requests.updateOne(
+      {
+        _id: request._id,
+        status: REQUEST_STATUS.UNDER_REVIEW,
+        reviewerEmail: req.user.email,
+      },
+      {
+        $set: {
+          status: decision,
+          reviewerRemark: cleanRemark,
+          decidedAt,
+          updatedAt: decidedAt,
+        },
+      }
+    );
+    if (update.matchedCount === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This request was already decided or changed.",
+      });
+    }
+
+    // 6) History record (insert-only), with the remark
+    await addHistory(db, {
+      request,
+      fromStatus: REQUEST_STATUS.UNDER_REVIEW,
+      toStatus: decision,
+      remark: cleanRemark,
+      actor: req.user,
+    });
+
+    return res.json({
+      success: true,
+      message: decision === REQUEST_STATUS.APPROVED ? "Request approved" : "Request rejected",
+      data: { _id: request._id, requestNo: request.requestNo, status: decision },
     });
   } catch (error) {
     next(error);
