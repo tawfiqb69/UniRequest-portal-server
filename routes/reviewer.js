@@ -301,4 +301,36 @@ router.get("/history", async (req, res, next) => {
   }
 });
 
+
+// GET /api/reviewer/stats
+// Numbers for the reviewer overview cards.
+// "Mine" is decided by the token email, never by the browser.
+router.get("/stats", async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const requests = db.collection("requests");
+    const myEmail = req.user.email;
+
+    // Three small counts, run together
+    const [awaitingReview, underMyReview, decidedByMe] = await Promise.all([
+      requests.countDocuments({ status: REQUEST_STATUS.SUBMITTED }),
+      requests.countDocuments({
+        status: REQUEST_STATUS.UNDER_REVIEW,
+        reviewerEmail: myEmail,
+      }),
+      requests.countDocuments({
+        status: { $in: [REQUEST_STATUS.APPROVED, REQUEST_STATUS.REJECTED] },
+        reviewerEmail: myEmail,
+      }),
+    ]);
+
+    return res.json({
+      success: true,
+      message: "Reviewer stats loaded",
+      data: { awaitingReview, underMyReview, decidedByMe },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 export default router;
