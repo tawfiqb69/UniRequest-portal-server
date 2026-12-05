@@ -137,4 +137,36 @@ router.patch("/requests/:id/start", async (req, res, next) => {
   }
 });
 
+// GET /api/reviewer/requests/:id
+// Full details of ONE request for a reviewer (any reviewer can open any request).
+// Document links are returned only here, behind verifyToken + verifyReviewer.
+router.get("/requests/:id", async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    // Invalid id -> 404 (check before ObjectId so it never throws)
+    if (!ObjectId.isValid(id)) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    const db = await getDb();
+    const request = await db.collection("requests").findOne({ _id: new ObjectId(id) });
+    if (!request) {
+      return res.status(404).json({ success: false, message: "Request not found" });
+    }
+
+    // True when THIS reviewer started the review (from the token, never from the browser).
+    // The page uses it to decide whether to show the review form.
+    const startedByMe = request.reviewerEmail === req.user.email;
+
+    return res.json({
+      success: true,
+      message: "Request loaded",
+      data: { ...request, startedByMe },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 export default router;
