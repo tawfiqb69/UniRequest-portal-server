@@ -11,6 +11,7 @@ import adminCategoriesRoutes from "./routes/adminCategories.js";
 import uploadsRoutes from "./routes/uploads.js";
 import requestsRoutes from "./routes/requests.js";
 import reviewerRoutes from "./routes/reviewer.js";
+import adminUsersRoutes from "./routes/adminUsers.js";
 
 
 const app = express();
@@ -32,6 +33,7 @@ app.use("/api/upload-photo", uploadPhotoRoutes);
 app.use("/api/categories", categoriesRoutes);
 // Everything under /api/admin needs a valid token AND the admin role
 app.use("/api/admin", verifyToken, verifyAdmin);
+app.use("/api/admin/users", adminUsersRoutes);
 app.use("/api/admin/categories", adminCategoriesRoutes);
 app.use("/api/uploads", uploadsRoutes);
 app.use("/api/requests", requestsRoutes);
